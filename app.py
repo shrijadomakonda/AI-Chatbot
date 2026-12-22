@@ -1,6 +1,7 @@
 
-from flask import Flask, render_template, request, jsonify
+import os
 import requests
+from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
 
@@ -17,37 +18,51 @@ def chat():
     if not user_message:
         return jsonify({"error": "Please enter a message."}), 400
 
+    api_key = os.environ.get("GROQ_API_KEY")
+
+    if not api_key:
+        return jsonify({"error": "AI service is not configured."}), 500
+
     try:
         response = requests.post(
-            "http://localhost:11434/api/chat",
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json"
+            },
             json={
-                "model": "qwen2.5:3b",
+                "model": "openai/gpt-oss-20b",
                 "messages": [
                     {
                         "role": "system",
-                        "content": "You are a helpful AI assistant. Give clear, relevant and friendly answers."
+                        "content": (
+                            "You are a helpful, intelligent AI assistant. "
+                            "Answer questions clearly and accurately. "
+                            "Be friendly and explain things in simple language."
+                        )
                     },
                     {
                         "role": "user",
                         "content": user_message
                     }
                 ],
-                "stream": False
+                "temperature": 0.5,
+                "max_completion_tokens": 500
             },
-            timeout=120
+            timeout=60
         )
 
         response.raise_for_status()
         result = response.json()
 
-        return jsonify({
-            "reply": result["message"]["content"]
-        })
+        ai_reply = result["choices"][0]["message"]["content"]
 
-    except requests.RequestException as error:
-        print("Ollama error:", error)
+        return jsonify({"reply": ai_reply})
+
+    except requests.RequestException as e:
+        print("Groq API error:", e)
         return jsonify({
-            "error": "Unable to connect to Ollama. Please check whether Ollama is running."
+            "error": "Unable to get an AI response. Please try again."
         }), 500
 
 
